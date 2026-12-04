@@ -1,0 +1,205 @@
+ ### 🖥️ Тестовая версия: ассистент в стиле Luxify
+   
+{Сразу скажу это чистый вайбкодинг ничего сверх естесвенного тут нет}
+
+В этой версии используется `customtkinter` для создания современного интерфейса (похожего на стиль Luxify с левым боковым меню и карточками), а также `SpeechRecognition` + `pyttsx3` для голосового взаимодействия.
+
+**Сначала установите зависимости:**
+```bash
+pip install customtkinter SpeechRecognition pyttsx3 pyaudio
+```
+*Примечание: если установка `pyaudio` не удалась, в Windows можно сначала выполнить `pip install pipwin`, затем `pipwin install pyaudio`.*
+
+**Полный код (сохраните как `luxify_test.py` и запустите):**
+
+```python
+import customtkinter as ctk
+import speech_recognition as sr
+import pyttsx3
+import threading
+import os
+import datetime
+
+# ================= Настройки внешнего вида (имитация стиля Luxify) =================
+ctk.set_appearance_mode("Dark")  # Тёмная тема
+ctk.set_default_color_theme("blue")
+
+class LuxifyTestApp(ctk.CTk):
+    def __init__(self):
+        super().__init__()
+
+        self.title("Luxify Test Assistant (Python Demo)")
+        self.geometry("900x600")
+        self.minsize(700, 500)
+
+        # --- Инициализация голосового движка ---
+        self.engine = pyttsx3.init()
+        self.engine.setProperty('rate', 180) # Скорость речи
+        # Попытка установить русский голос (зависит от системы)
+        voices = self.engine.getProperty('voices')
+        for voice in voices:
+            if "ru" in voice.id.lower() or "russian" in voice.name.lower():
+                self.engine.setProperty('voice', voice.id)
+                break
+
+        self.is_listening = False
+        self.recognizer = sr.Recognizer()
+
+        # ================= Макет интерфейса =================
+        # Левое боковое меню (имитация: Главная, Команды, Настройки)
+        self.sidebar = ctk.CTkFrame(self, width=180, corner_radius=0)
+        self.sidebar.pack(side="left", fill="y")
+        
+        self.logo_label = ctk.CTkLabel(self.sidebar, text="Luxify\nTest", font=ctk.CTkFont(size=20, weight="bold"))
+        self.logo_label.pack(pady=30)
+
+        self.btn_home = ctk.CTkButton(self.sidebar, text="🏠 Главная", fg_color="transparent", anchor="w", command=lambda: self.show_frame("home"))
+        self.btn_home.pack(pady=5, padx=10, fill="x")
+        
+        self.btn_cmds = ctk.CTkButton(self.sidebar, text="📝 Команды", fg_color="transparent", anchor="w", command=lambda: self.show_frame("cmds"))
+        self.btn_cmds.pack(pady=5, padx=10, fill="x")
+
+        # Основная область контента
+        self.main_frame = ctk.CTkFrame(self, corner_radius=0, fg_color="transparent")
+        self.main_frame.pack(side="right", fill="both", expand=True)
+
+        # --- Страница "Главная" ---
+        self.home_frame = ctk.CTkFrame(self.main_frame, fg_color="transparent")
+        
+        self.welcome_label = ctk.CTkLabel(self.home_frame, text="Голосовой помощник", font=ctk.CTkFont(size=28, weight="bold"))
+        self.welcome_label.pack(pady=(40, 10))
+
+        self.status_label = ctk.CTkLabel(self.home_frame, text="Нажмите кнопку и говорите", text_color="gray")
+        self.status_label.pack(pady=5)
+
+        # Большая кнопка микрофона
+        self.btn_mic = ctk.CTkButton(self.home_frame, text="🎤 Начать слушать", height=60, width=200, 
+                                     font=ctk.CTkFont(size=18), command=self.toggle_listening)
+        self.btn_mic.pack(pady=30)
+
+        # Область логов
+        self.log_box = ctk.CTkTextbox(self.home_frame, width=600, height=250)
+        self.log_box.pack(pady=10, padx=20, fill="both", expand=True)
+
+        # --- Страница "Команды" (статическая имитация) ---
+        self.cmds_frame = ctk.CTkFrame(self.main_frame, fg_color="transparent")
+        ctk.CTkLabel(self.cmds_frame, text="Список голосовых команд", font=ctk.CTkFont(size=24)).pack(pady=20)
+        
+        cmds = [
+            "«Открой блокнот» - запускает Notepad",
+            "«Открой браузер» - запускает браузер по умолчанию",
+            "«Который час» - сообщает текущее время",
+            "«Сверни окна» - имитация сворачивания (звуковое подтверждение)",
+            "«Стоп» или «Выход» - выключает прослушивание"
+        ]
+        for cmd in cmds:
+            card = ctk.CTkFrame(self.cmds_frame, fg_color=("gray85", "gray20"), corner_radius=10)
+            card.pack(pady=5, padx=20, fill="x")
+            ctk.CTkLabel(card, text=cmd, anchor="w", padx=10, pady=10).pack(fill="x")
+
+        # Запуск главной страницы
+        self.show_frame("home")
+
+    def show_frame(self, page):
+        """Переключение страниц (имитация навигации)"""
+        self.home_frame.pack_forget()
+        self.cmds_frame.pack_forget()
+        
+        # Подсветка кнопок меню
+        self.btn_home.configure(fg_color=("gray75", "gray25") if page == "home" else "transparent")
+        self.btn_cmds.configure(fg_color=("gray75", "gray25") if page == "cmds" else "transparent")
+
+        if page == "home":
+            self.home_frame.pack(fill="both", expand=True)
+        else:
+            self.cmds_frame.pack(fill="both", expand=True)
+
+    def log(self, message):
+        """Добавление записи в лог"""
+        self.log_box.insert("end", f"[{datetime.datetime.now().strftime('%H:%M:%S')}] {message}\n")
+        self.log_box.see("end")
+
+    def speak(self, text):
+        """Синтез речи (выполняется в отдельном потоке, чтобы не блокировать интерфейс)"""
+        self.log(f"🔊 Ответ: {text}")
+        def _speak():
+            self.engine.say(text)
+            self.engine.runAndWait()
+        threading.Thread(target=_speak, daemon=True).start()
+
+    def toggle_listening(self):
+        """Переключение режима прослушивания"""
+        if not self.is_listening:
+            self.is_listening = True
+            self.btn_mic.configure(text="⏹ Остановить", fg_color="#c0392b")
+            self.status_label.configure(text="Слушаю...", text_color="#2ecc71")
+            threading.Thread(target=self.listen_loop, daemon=True).start()
+        else:
+            self.is_listening = False
+            self.btn_mic.configure(text="🎤 Начать слушать", fg_color="#1f538d")
+            self.status_label.configure(text="Остановлено", text_color="gray")
+
+    def listen_loop(self):
+        """Цикл прослушивания (работает в фоновом потоке)"""
+        with sr.Microphone() as source:
+            self.recognizer.adjust_for_ambient_noise(source, duration=0.5)
+            while self.is_listening:
+                try:
+                    self.log("🎤 Слушаю...")
+                    audio = self.recognizer.listen(source, timeout=2, phrase_time_limit=4)
+                    self.log("⏳ Распознавание...")
+                    # Использование Google Web Speech (требуется интернет)
+                    text = self.recognizer.recognize_google(audio, language="ru-RU")
+                    self.log(f"🗣 Вы сказали: {text}")
+                    self.process_command(text.lower())
+                except sr.WaitTimeoutError:
+                    pass # Таймаут, продолжаем цикл
+                except sr.UnknownValueError:
+                    self.log("❓ Не удалось распознать речь")
+                except Exception as e:
+                    self.log(f"⚠️ Ошибка: {e}")
+                    break
+        
+        # При выходе из цикла
+        if self.is_listening:
+            self.is_listening = False
+            self.btn_mic.configure(text="🎤 Начать слушать", fg_color="#1f538d")
+            self.status_label.configure(text="Остановлено", text_color="gray")
+
+    def process_command(self, command):
+        """Обработка команд (имитация функционала Luxify)"""
+        if "открой блокнот" in command or "открой notepad" in command:
+            self.speak("Открываю блокнот")
+            os.system("notepad.exe")
+        
+        elif "открой браузер" in command or "открой хром" in command:
+            self.speak("Открываю браузер")
+            os.system("start chrome.exe") # Или ваш браузер
+        
+        elif "который час" in command or "время" in command:
+            now = datetime.datetime.now().strftime("%H:%M")
+            self.speak(f"Сейчас {now}")
+        
+        elif "сверни окна" in command:
+            # Имитация: реальное сворачивание требует win32gui, здесь только голосовой ответ
+            self.speak("Сворачиваю окна (демо)")
+            os.system("powershell -command \"(New-Object -ComObject Shell.Application).MinimizeAll()\"")
+        
+        elif "стоп" in command or "выход" in command or "хватит" in command:
+            self.speak("До свидания")
+            self.is_listening = False
+        
+        else:
+            # Если команда не распознана, можно попробовать открыть как приложение (опасно, в демо не делаем)
+            self.speak("Команда не распознана, попробуйте ещё раз")
+
+if __name__ == "__main__":
+    app = LuxifyTestApp()
+    app.mainloop()
+```
+
+### 📌 Описание реализации и ограничений
+
+1.  **Откуда взят дизайн интерфейса**: В официальных анонсах Luxify 2.1 упоминается «тёмная/светлая тема», «левое боковое меню можно свернуть в иконки», «главная страница/редактор команд/дополнения». Приведённый код использует `customtkinter` для создания **тёмной темы, левого бокового меню, переключения страниц и карточек команд** — это визуальная имитация, а не пиксельное копирование.
+2.  **Голосовые команды**: Реализованы базовые команды из публичных описаний Luxify: открытие приложений, запрос времени, сворачивание окон, выход. Реальное распознавание речи использует Google Web Speech API (требуется интернет), синтез речи — `pyttsx3` (офлайн, но качество русского голоса зависит от системы).
+3.  **Чего нет**: AI-диалоги, пользовательские сценарии, система плагинов, офлайн-распознавание Whisper, сложные действия (например, «управление громкостью Discord»), фирменные анимации и иконки — всё это внутренние закрытые реализации Luxify, невозможно восстановить по публичной информации, и намеренно не включено в эту тестовую версию.
