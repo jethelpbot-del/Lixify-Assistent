@@ -1,0 +1,18 @@
+luxify_voice/
+├── main.py                # точка входа, CLI + голосовой цикл
+├── config.py              # настройки, пути
+├── core/
+│   ├── __init__.py
+│   ├── intent_engine.py   # нечёткое сопоставление + память частот
+│   ├── actions.py         # реестр действий (14 групп)
+│   ├── scenarios.py       # сценарии (утро/работа/игра)
+│   └── memory.py          # SQLite: частоты команд, история
+├── voice/
+│   ├── __init__.py
+│   ├── listener.py        # обёртка над speech_recognition (офлайн-фолбэк)
+│   └── speaker.py         # pyttsx3 / edge-tts
+├── plugins/
+│   ├── __init__.py
+│   └── base.py            # базовый класс плагина
+└── data/
+    └── commands.json      # пользовательские команды
